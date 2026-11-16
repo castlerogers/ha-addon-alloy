@@ -7,7 +7,7 @@ ARG BUILD_FROM
 # @sha256 digest together, so there are no checksums to maintain by hand. The
 # digest is the multi-arch index, so each add-on arch (amd64/aarch64) resolves
 # to its own variant at build time. To bump, see alloy/DOCS.md ("Updating Alloy").
-FROM grafana/alloy:v1.17.0@sha256:41c41849989b7e054ccbadc17938ee1e5592fe26bfbc56ef3ffc109c0b0b2739 AS alloy
+FROM grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189 AS alloy
 
 FROM ${BUILD_FROM}
 
