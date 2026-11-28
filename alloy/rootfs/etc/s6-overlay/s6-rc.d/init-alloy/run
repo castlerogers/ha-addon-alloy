@@ -44,6 +44,29 @@ while IFS= read -r ident; do
   }"
 done < <(jq -r '.exclude_syslog_identifiers[]? // empty' "${OPTIONS_FILE}")
 
+# --- Pin hostnames to fixed IPs (host_overrides) ---
+# Each entry is "<ip> <hostname>", appended to the container's /etc/hosts so
+# Alloy connects to that IP while still sending the hostname as TLS SNI and
+# the HTTP Host header. For an offsite install that can only reach the
+# VictoriaLogs host over Tailscale: keep loki_url on the FQDN (the certificate
+# and Traefik's Host() router both need it) and pin the FQDN to the tailnet IP
+# here. Lines carry a marker so a restart rewrites them instead of stacking
+# duplicates.
+HOSTS_MARKER="# ha-addon-alloy host_overrides"
+HOST_OVERRIDES=""
+if [ -w /etc/hosts ]; then
+    grep -v "${HOSTS_MARKER}\$" /etc/hosts > /tmp/hosts.new || true
+    while IFS= read -r entry; do
+        [ -z "${entry}" ] && continue
+        echo "${entry} ${HOSTS_MARKER}" >> /tmp/hosts.new
+        HOST_OVERRIDES="${HOST_OVERRIDES} [${entry}]"
+    done < <(jq -r '.host_overrides[]? // empty' "${OPTIONS_FILE}")
+    cat /tmp/hosts.new > /etc/hosts
+    rm -f /tmp/hosts.new
+elif [ "$(jq -r '.host_overrides // [] | length' "${OPTIONS_FILE}")" != "0" ]; then
+    echo "WARNING: /etc/hosts is not writable; host_overrides ignored" >&2
+fi
+
 # --- Detect journal path (persistent vs volatile) ---
 JOURNAL_PATH="/var/log/journal"
 if [ ! -d "${JOURNAL_PATH}" ] || [ -z "$(ls -A "${JOURNAL_PATH}" 2>/dev/null)" ]; then
@@ -57,6 +80,7 @@ echo " host label:   ${HOST_LABEL}"
 echo " Journal path: ${JOURNAL_PATH}"
 echo " Log level:    ${LOG_LEVEL}"
 echo " Excluded ids:${EXCLUDED_IDS:- (none)}"
+echo " Host pins:   ${HOST_OVERRIDES:- (none)}"
 echo "-----------------------------------------------------------"
 
 # The heredoc is unquoted so ${VAR} expands; literal Alloy '$' is written as \$

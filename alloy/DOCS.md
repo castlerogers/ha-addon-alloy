@@ -32,6 +32,7 @@ exclude_syslog_identifiers:
 | `host_label` | no | `homeassistant` | Value of the `host` label attached to every log line. Matches the homelab `cr_alloy` convention so HAOS shows up alongside every other host in VictoriaLogs queries/dashboards. |
 | `log_level` | no | `info` | Alloy's own log verbosity (`debug`, `info`, `warn`, `error`). |
 | `exclude_syslog_identifiers` | no | `[]` | List of syslog identifiers whose journal entries are dropped before shipping (relabel `action=drop`). Use to hold down log volume from very chatty add-ons. See [Excluding noisy add-ons](#excluding-noisy-add-ons). |
+| `host_overrides` | no | `[]` | List of `"<ip> <hostname>"` entries written to the add-on container's `/etc/hosts` before Alloy starts. Use it when the box can't resolve or reach the endpoint's normal address. See [Offsite installs (pinning the endpoint)](#offsite-installs-pinning-the-endpoint). |
 | `additional_config` | no | — | Raw Alloy config appended verbatim to the generated config — escape hatch for extra sources/pipelines. |
 
 ### Excluding noisy add-ons
@@ -73,6 +74,38 @@ now works and survives the rename in both directions.
 After editing, **Save** and **Restart** the add-on — the Alloy config is
 regenerated on start. The startup banner echoes `Excluded ids:` so you can
 confirm what the add-on actually read.
+
+### Offsite installs (pinning the endpoint)
+
+An install outside the home LAN, such as the Waterloo HA reaching home over
+Tailscale, often can't use the endpoint's normal address. The VictoriaLogs FQDN
+resolves only through home DNS, to icecrown's LAN IP. Pointing `loki_url` at the
+tailnet IP instead doesn't work either. Traefik's `/insert` router matches on
+`Host(victorialogs.<home_domain>)`, and the certificate is issued for the FQDN, so
+the request has to carry the FQDN as both SNI and Host header.
+
+So keep `loki_url` on the FQDN and pin that FQDN to the reachable IP:
+
+```yaml
+loki_url: "https://victorialogs.<home_domain>/insert/loki/api/v1/push"
+host_label: homeassistant-waterloo
+host_overrides:
+  - "100.71.89.95 victorialogs.<home_domain>"
+```
+
+The entries go into the container's own `/etc/hosts` and nothing else is
+affected. They're marked, so a restart replaces them rather than adding
+duplicates, and removing an entry removes the pin. The startup log prints them
+on the `Host pins:` line.
+
+Over Tailscale the HAOS host needs a kernel tailnet interface: in the Tailscale
+add-on, set **`userspace_networking: false`**. With userspace networking, other
+add-ons can't route to tailnet IPs. On a box that is (or could become) a subnet
+router for its own LAN, also keep **`accept_routes: false`**. This is the same
+rule as for any Linux node on that LAN.
+
+Give each instance its own `host_label`. Otherwise its lines land in the same
+`host` stream as the main HA's.
 
 ### TLS
 
