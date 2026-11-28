@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0
+
+- **New `host_overrides` option.** It takes a list of `"<ip> <hostname>"` entries
+  and writes them to the container's `/etc/hosts` before Alloy starts. Offsite
+  installs need this: they can only reach VictoriaLogs over Tailscale, while the
+  certificate and Traefik's `Host()` router both need the FQDN. Keep `loki_url`
+  on the FQDN and pin it to the tailnet IP (castlerogers/infra#3685, #11).
+  - The default is `[]`, so existing installs are unchanged.
+  - Entries are marked and rewritten on every start, so they never stack up.
+  - The startup banner prints them on a new `Host pins:` line.
+
 ## 1.2.0
 
 - **Container journal entries now carry `stream`, not `level`.** For a real
